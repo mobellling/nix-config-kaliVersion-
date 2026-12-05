@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for package in grim wl-clipboard slurp jq cliphist hyprpicker playerctl wf-recorder tesseract; do
+for package in wl-clipboard slurp jq cliphist hyprpicker playerctl wf-recorder tesseract; do
     for directory in /nix/store/*-"$package"-[0-9]*/bin; do
         if [[ -d $directory ]]; then
             PATH="$PATH:$directory"
@@ -41,22 +41,12 @@ case "${1:?Missing shortcut action}" in
         wait -n
         ;;
     emoji)
-        entry=$(printf '%s\n' '😀 笑脸 smile' '😂 笑哭 laugh' '❤️ 爱心 heart' '👍 点赞 like' '🎉 庆祝 party' '✨ 闪亮 sparkle' '🔥 火 fire' '✅ 完成 check' '🤔 思考 thinking' '👀 眼睛 eyes' '🙏 感谢 thanks' '😊 微笑 happy' '🥹 感动 touched' '☕ 咖啡 coffee' '🌙 月亮 moon' |
+        entry=$(sed '1,/^### DATA ###$/d' "$HOME/.config/hypr/hyprland/scripts/fuzzel-emoji.sh" |
             coffee-menu --dmenu --prompt '表情  ') || exit 0
         wl-copy "${entry%% *}"
         ;;
-    editor)
-        for editor in code codium zed mousepad; do
-            if command -v "$editor" >/dev/null; then exec "$editor"; fi
-        done
-        ;;
-    edit-config)
-        exec xdg-open "$COFFEE_HOME/config/$2"
-        ;;
     snip)
-        region=$(slurp -d) || exit 0
-        [[ -n $region ]] || exit 0
-        grim -t png -g "$region" - | wl-copy --type image/png
+        exec sh "$HOME/.config/hypr/custom/scripts/copy-region-screenshot.sh"
         ;;
     screenshot|save-screenshot)
         monitor=$(hyprctl activeworkspace -j | jq -r .monitor)
@@ -118,16 +108,7 @@ case "${1:?Missing shortcut action}" in
         [[ -f "$image" ]] && exec swww img --transition-type none "$image"
         ;;
     zoom)
-        current=$(hyprctl getoption -j cursor:zoom_factor | jq -r .float)
-        direction=$2
-        step=$3
-        factor=$(awk -v current="$current" -v direction="$direction" -v step="$step" 'BEGIN {
-            value = current + (direction == "increase" ? step : -step)
-            if (value < 1) value = 1
-            if (value > 3) value = 3
-            print value
-        }')
-        hyprctl keyword cursor:zoom_factor "$factor"
+        exec "$HOME/.config/hypr/hyprland/scripts/zoom.sh" "$2" "$3"
         ;;
     *)
         exit 2

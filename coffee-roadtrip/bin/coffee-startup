@@ -5,8 +5,7 @@ ags run . &
 swww-daemon &
 for ((i=0; i<60; i++)); do
     if swww query >/dev/null 2>&1; then
-        wallpaper="$COFFEE_HOME/assets/coffee-roadtrip.jpg"
-        if [[ -f $wallpaper ]]; then swww img --transition-type none "$wallpaper"; fi
+        swww img --transition-type none "$COFFEE_HOME/assets/coffee-roadtrip.jpg"
         break
     fi
     sleep 0.15

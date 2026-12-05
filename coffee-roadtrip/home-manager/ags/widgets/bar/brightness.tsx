@@ -1,4 +1,4 @@
-import { bind, exec, execAsync, Variable, monitorFile } from "astal"
+import { bind, exec, execAsync, Variable } from "astal"
 import { Gtk } from "astal/gtk3"
 import Icon from "../../lib/icons"
 
@@ -7,65 +7,68 @@ import Icon from "../../lib/icons"
 
 function GetBrightness() {
   try {
-    const current = Number(exec("brightnessctl get"))
-    const max = Number(exec("brightnessctl max"))
-    return max > 0 ? current / max : 0
+    const value = exec(["coffee-brightness", "get"]).trim()
+    return /^\d+(\.\d+)?$/.test(value) ? Number(value) / 100 : null
   } catch {
-    return 0
+    return null
   }
 }
 
 export default function Brightness() {
-  const currentBrightness = Variable(GetBrightness())
-  const myDevice = exec("sh -c 'ls -w1 /sys/class/backlight | head -1'").trim()
-  const monitor = myDevice
-    ? monitorFile(`/sys/class/backlight/${myDevice}/brightness`, () => currentBrightness.set(GetBrightness()))
-    : null
+  const initialBrightness = GetBrightness()
+  let pending: number | null = null
+  let writing = false
+  const currentBrightness = Variable(initialBrightness ?? 0)
+
+  if (initialBrightness !== null) {
+    currentBrightness.poll(1000, () =>
+      writing ? currentBrightness.get() : GetBrightness() ?? currentBrightness.get())
+  }
+
+  async function setBrightness(value: number) {
+    pending = Math.max(1, Math.round(value * 100))
+    if (writing) return
+    writing = true
+    try {
+      while (pending !== null) {
+        const level = pending
+        pending = null
+        try {
+          await execAsync(["coffee-brightness", "set", String(level)])
+        } catch (error) {
+          console.error(error)
+        }
+      }
+      const actual = GetBrightness()
+      if (actual !== null) currentBrightness.set(actual)
+    } finally {
+      writing = false
+    }
+  }
 
   // toggle for wlsunset
   const WlSunset = <button
     className="wlsunset-toggle"
     onClicked={() => execAsync(["sh", `${SRC}/scripts/wlsunset-toggle.sh`]).catch(console.error)}
     cursor="pointer"
-    tooltipText="Toggle wlsunset" >
+    tooltipText="切换夜间色温" >
       <icon icon={Icon.wlsunset} />
   </button>
 
   const Label = <label
     label={bind(currentBrightness).as((i) => (`${Math.floor(i * 100)}%`))} />
 
-  // FIX: slider value does not change immediately
   const Slider = <slider
+    widthRequest={56}
+    tooltipText="屏幕亮度"
     cursor="pointer"
     valign={Gtk.Align.CENTER}
     hexpand
     value={bind(currentBrightness)}
-    onDragged={({value}) => {
-      execAsync(`brightnessctl set ${Math.floor(value * 100)}% -q`)
-        .then(() => currentBrightness.set(value))
-        .catch(console.error)
-      }
-    } />
+    onDragged={({value}) => { void setBrightness(value) }} />
 
-  const Revealer = <revealer
-    transitionDuration={250}
-    transitionType={Gtk.RevealerTransitionType.SLIDE_LEFT} >
-      <box hexpand valign={Gtk.Align.CENTER} >
-        {Slider}
-        {Label}
-      </box>
-  </revealer>
-
-  const BrightnessBox = <eventbox
-    onHover={() => Revealer.revealChild = true}
-    onHoverLost={() => Revealer.revealChild = false} >
-      <box className="brightness-revealer" >
-        {Revealer}
-      </box>
-  </eventbox>
-
-  return <box className="brightness" onDestroy={() => monitor?.cancel()}>
+  return <box className="brightness" onDestroy={() => currentBrightness.drop()}>
+    {initialBrightness !== null ? <box valign={Gtk.Align.CENTER}>{Slider}{Label}</box> : null}
     {WlSunset}
-    {myDevice ? BrightnessBox : null}
   </box>
 }

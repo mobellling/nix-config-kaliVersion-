@@ -126,11 +126,6 @@
 .brightness {
   color: color.adjust(palette.$error, $lightness: 8%);
 
-  /* Widen the hit box */
-  .brightness-revealer {
-    min-width: 4px;
-  }
-
   trough highlight {
     background-color: color.adjust(palette.$error, $lightness: 8%);
   }
