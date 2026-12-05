@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -eu
+cd "$COFFEE_HOME/home-manager/ags"
+ags run . &
+swww-daemon &
+for ((i=0; i<60; i++)); do
+    if swww query >/dev/null 2>&1; then
+        wallpaper="$COFFEE_HOME/assets/coffee-roadtrip.jpg"
+        if [[ -f $wallpaper ]]; then swww img --transition-type none "$wallpaper"; fi
+        break
+    fi
+    sleep 0.15
+done
+hyprctl dispatch workspace 2 >/dev/null
+coffee-terminal fetch &
+sleep 0.3
+coffee-terminal files &
+wait

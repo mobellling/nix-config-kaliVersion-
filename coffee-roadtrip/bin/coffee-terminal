@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The NVIDIA compositor environment is unsuitable for Kitty's Wayland EGL client.
+if [[ ${GBM_BACKEND:-} == nvidia-drm &&
+      ${LD_LIBRARY_PATH:-} == "${XDG_RUNTIME_DIR:-}"/coffee-nvidia.* ]]; then
+    if [[ $LD_LIBRARY_PATH == *:* ]]; then
+        export LD_LIBRARY_PATH=${LD_LIBRARY_PATH#*:}
+    else
+        unset LD_LIBRARY_PATH
+    fi
+    unset GBM_BACKEND GBM_BACKENDS_PATH __EGL_VENDOR_LIBRARY_FILENAMES
+    unset __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS __GLX_VENDOR_LIBRARY_NAME
+    export LIBGL_ALWAYS_SOFTWARE=1
+fi
+
+case ${1:-} in
+    fetch) exec kitty --config "$COFFEE_HOME/config/kitty.conf" --class coffee-fetch \
+        --title '–' "$COFFEE_HOME/bin/coffee-shell" fetch ;;
+    files) exec kitty --config "$COFFEE_HOME/config/kitty.conf" --override font_size=16.0 --class coffee-files \
+        --override 'window_padding_width=10 17' --title '–' "$COFFEE_HOME/bin/coffee-shell" files ;;
+    *) exec kitty --config "$COFFEE_HOME/config/kitty.conf" ;;
+esac

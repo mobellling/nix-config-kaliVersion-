@@ -1,0 +1,62 @@
+{
+  "nodes": {
+    "ags": {
+      "locked": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/Aylur/ags/tar.gz/12e0bfefd2051c43d7450123fcb095f655b891e8",
+        "lastModified": 1731966249,
+        "narHash": "sha256-9hDeMy6S2q1wWBFGiJic5yUms19zW8LhAX9MlCtuN6k="
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/Aylur/ags/tar.gz/12e0bfefd2051c43d7450123fcb095f655b891e8"
+      },
+      "inputs": {
+        "astal": [
+          "astal"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      }
+    },
+    "astal": {
+      "locked": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/aylur/astal/tar.gz/684dd1c7313c40777bc3c63391d7e27659793af6",
+        "lastModified": 1730839135,
+        "narHash": "sha256-qAOABzoZxVokih2t/Tfn+DFdEZPzmjSwDUvlrBAJ6/4="
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/aylur/astal/tar.gz/684dd1c7313c40777bc3c63391d7e27659793af6"
+      },
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/nixos/nixpkgs/tar.gz/7ffd9ae656aec493492b44d0ddfb28e79a1ea25d",
+        "lastModified": 1730531603,
+        "narHash": "sha256-Dqg6si5CqIzm87sp57j5nTaeBbWhHFaVyG7V6L8k3lY="
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/nixos/nixpkgs/tar.gz/7ffd9ae656aec493492b44d0ddfb28e79a1ea25d"
+      }
+    },
+    "root": {
+      "inputs": {
+        "ags": "ags",
+        "astal": "astal",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

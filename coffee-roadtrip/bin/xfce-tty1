@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( EUID == 0 )) || [[ ! -t 0 || $(tty) != /dev/tty1 ]]; then
+    printf '%s\n' '请在 tty1 登录普通 Kali 账号后启动 Xfce。' >&2
+    exit 1
+fi
+if [[ -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ]]; then
+    printf '%s\n' '当前终端已经属于一个图形会话。' >&2
+    exit 1
+fi
+
+export XDG_SESSION_TYPE=x11
+export XDG_CURRENT_DESKTOP=XFCE
+export XDG_SESSION_DESKTOP=xfce
+export DESKTOP_SESSION=xfce
+exec /usr/bin/dbus-run-session -- /usr/bin/startx /etc/lightdm/Xsession /usr/bin/startxfce4 \
+    -- vt1 -keeptty -nolisten tcp

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1" in
+    fetch)
+        printf '\033[38;2;165;173;203m~\033[0m\n\033[38;2;138;173;244m❯ fletchling\033[0m\n'
+        COFFEE_FETCH_ART=nixos fletchling
+        ;;
+    files)
+        cd "$COFFEE_HOME/home-manager"
+        listing=$(EZA_COLORS='di=38;2;183;189;248:fi=38;2;202;211;245' \
+            eza --grid --across --group-directories-first --width=44 --icons=always --color=always .)
+        printf '%s' "$listing"
+        ;;
+esac
+printf '\033[?25l'
+read -rs || true
+printf '\033[?25h'
+exec "${SHELL:-/bin/bash}" -i

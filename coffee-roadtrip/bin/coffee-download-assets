@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+assets=${1:?Specify the assets directory}
+mkdir -p -- "$assets/fonts"
+staging=$(mktemp -d -- "$assets/.download.XXXXXX")
+trap 'rm -rf -- "$staging"' EXIT
+
+download() {
+    local url=$1 checksum=$2 destination=$3
+    curl --fail --location --silent --show-error --connect-timeout 15 --max-time 120 --retry 2 \
+        --output "$destination" "$url"
+    printf '%s  %s\n' "$checksum" "$destination" | sha256sum --check --status
+}
+
+if [[ ! -f $assets/coffee-roadtrip.jpg ]]; then
+    download https://raw.githubusercontent.com/mimvoid/wallpaper-stash/main/wallpapers/dangerdrop_coffee-roadtrip.jpg \
+        fbe485f933ae7a365f20f771a49485d36690fb88654022f0c36a7a22f77444b3 "$staging/wallpaper.jpg"
+    install -m 644 -- "$staging/wallpaper.jpg" "$assets/coffee-roadtrip.jpg"
+fi
+
+fonts=(
+    HasklugNerdFont-Regular.otf HasklugNerdFont-SemiBold.otf
+    HasklugNerdFontMono-Regular.otf HasklugNerdFontMono-SemiBold.otf
+)
+for font in "${fonts[@]}"; do
+    if [[ ! -f $assets/fonts/$font ]]; then
+        download https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/Hasklig.tar.xz \
+            e82418895a7036158baf9a425faea7de1fe332267b218341eec44c6b5071d1ad "$staging/fonts.tar.xz"
+        tar -xJf "$staging/fonts.tar.xz" -C "$staging" -- "${fonts[@]}"
+        for font in "${fonts[@]}"; do
+            if [[ ! -f $assets/fonts/$font ]]; then install -m 644 -- "$staging/$font" "$assets/fonts/"; fi
+        done
+        break
+    fi
+done

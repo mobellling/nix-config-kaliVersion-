@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -eu
+
+if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+    connect_input_method() {
+        busctl --user --timeout=1s call org.fcitx.Fcitx5 /controller \
+            org.fcitx.Fcitx.Controller1 OpenWaylandConnection s "$WAYLAND_DISPLAY"
+    }
+    if ! connect_input_method >/dev/null 2>&1; then
+        fcitx=$(command -v fcitx5 || true)
+        if [[ -z $fcitx ]]; then
+            for candidate in /nix/store/*-fcitx5-with-addons-*/bin/fcitx5; do
+                if [[ -x $candidate ]]; then fcitx=$candidate; break; fi
+            done
+        fi
+        if [[ -n $fcitx ]] && ! busctl --user --timeout=1s status org.fcitx.Fcitx5 >/dev/null 2>&1; then
+            "$fcitx" -d </dev/null >/dev/null 2>&1 &
+            for ((attempt=0; attempt<8; attempt++)); do
+                if connect_input_method >/dev/null 2>&1; then break; fi
+                sleep .15
+            done
+        fi
+    fi
+fi
+
+fuzzel_home="$COFFEE_HOME/libexec/fuzzel-ime"
+if [[ -x $fuzzel_home/bin/fuzzel ]]; then
+    export LD_LIBRARY_PATH="$fuzzel_home/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    exec "$fuzzel_home/bin/fuzzel" --config "$COFFEE_HOME/config/fuzzel.ini" "$@"
+fi
+exec fuzzel --config "$COFFEE_HOME/config/fuzzel.ini" "$@"

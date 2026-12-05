@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+readonly system_lib=/usr/lib/x86_64-linux-gnu
+readonly vendor_json=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+
+if [[ $1 == --device ]]; then
+    [[ -r $vendor_json && -r $system_lib/gbm/nvidia-drm_gbm.so ]]
+    for card in /sys/class/drm/card*/device/vendor; do
+        [[ $(<"$card") == 0x10de ]] || continue
+        directory=${card%/device/vendor}
+        name=${directory##*/}
+        [[ $name =~ ^card[0-9]+$ ]] || continue
+        for status in /sys/class/drm/"$name"-*/status; do
+            if [[ $(<"$status") == connected ]]; then
+                printf '/dev/dri/%s\n' "$name"
+                exit 0
+            fi
+        done
+    done
+    exit 1
+fi
+
+device=$1
+shift
+vendor_dir=$(mktemp -d -- "$XDG_RUNTIME_DIR/coffee-nvidia.XXXXXX")
+trap 'rm -rf -- "$vendor_dir"' EXIT
+mkdir -- "$vendor_dir/gbm"
+for library in "$system_lib"/libnvidia-*.so* "$system_lib"/libEGL_nvidia.so* \
+        "$system_lib"/libGLX_nvidia.so* "$system_lib"/libGLESv*_nvidia.so*; do
+    if [[ -f $library ]]; then ln -s -- "$library" "$vendor_dir/"; fi
+done
+ln -s -- "$system_lib/gbm/nvidia-drm_gbm.so" "$vendor_dir/gbm/"
+export LD_LIBRARY_PATH="$vendor_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GBM_BACKEND=nvidia-drm
+export GBM_BACKENDS_PATH="$vendor_dir/gbm"
+export __EGL_VENDOR_LIBRARY_FILENAMES="$vendor_json"
+export __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS=/usr/share/egl/egl_external_platform.d
+export __GLX_VENDOR_LIBRARY_NAME=nvidia
+export AQ_DRM_DEVICES="${AQ_DRM_DEVICES:-$device}"
+
+printf 'Coffee Roadtrip: using the Kali NVIDIA driver on %s.\n' "$device"
+"$@"

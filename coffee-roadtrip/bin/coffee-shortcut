@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+for package in grim wl-clipboard slurp jq cliphist hyprpicker playerctl wf-recorder tesseract; do
+    for directory in /nix/store/*-"$package"-[0-9]*/bin; do
+        if [[ -d $directory ]]; then
+            PATH="$PATH:$directory"
+            break
+        fi
+    done
+done
+export PATH
+
+case "${1:?Missing shortcut action}" in
+    overview)
+        entry=$(hyprctl clients -j | jq -r '.[] | select(.mapped and (.hidden|not)) | "[\(.workspace.name)] \(.title|gsub("[\r\n\t]";" "))\t\(.address)"' |
+            coffee-menu --dmenu --prompt '窗口  ') || exit 0
+        address=${entry##*$'\t'}
+        [[ "$address" =~ ^0x[0-9a-f]+$ ]] && hyprctl dispatch focuswindow "address:$address"
+        ;;
+    shortcuts)
+        {
+            printf '%s\n' 'Win + 数字键    切换到指定工作区' 'Win + Alt + 数字键    将窗口移到指定工作区'
+            hyprctl binds -j | jq -r '.[] | select(.description != "") |
+              [([if (.modmask % 128 >= 64) then "Win" else empty end,
+                 if (.modmask % 16 >= 8) then "Alt" else empty end,
+                 if (.modmask % 8 >= 4) then "Ctrl" else empty end,
+                 if (.modmask % 2 == 1) then "Shift" else empty end,
+                 .key] | join(" + ")), .description] | join("    ")'
+        } |
+            sort -u | coffee-menu --dmenu --prompt '快捷键  ' >/dev/null || true
+        ;;
+    clipboard)
+        entry=$(cliphist list | coffee-menu --dmenu --prompt '剪贴板  ') || exit 0
+        printf '%s\n' "$entry" | cliphist decode | wl-copy
+        ;;
+    watch-clipboard)
+        wl-paste --type text --watch cliphist store & text_watcher=$!
+        wl-paste --type image --watch cliphist store & image_watcher=$!
+        trap 'kill "$text_watcher" "$image_watcher" 2>/dev/null || true' EXIT
+        wait -n
+        ;;
+    emoji)
+        entry=$(printf '%s\n' '😀 笑脸 smile' '😂 笑哭 laugh' '❤️ 爱心 heart' '👍 点赞 like' '🎉 庆祝 party' '✨ 闪亮 sparkle' '🔥 火 fire' '✅ 完成 check' '🤔 思考 thinking' '👀 眼睛 eyes' '🙏 感谢 thanks' '😊 微笑 happy' '🥹 感动 touched' '☕ 咖啡 coffee' '🌙 月亮 moon' |
+            coffee-menu --dmenu --prompt '表情  ') || exit 0
+        wl-copy "${entry%% *}"
+        ;;
+    editor)
+        for editor in code codium zed mousepad; do
+            if command -v "$editor" >/dev/null; then exec "$editor"; fi
+        done
+        ;;
+    edit-config)
+        exec xdg-open "$COFFEE_HOME/config/$2"
+        ;;
+    snip)
+        region=$(slurp -d) || exit 0
+        [[ -n $region ]] || exit 0
+        grim -t png -g "$region" - | wl-copy --type image/png
+        ;;
+    screenshot|save-screenshot)
+        monitor=$(hyprctl activeworkspace -j | jq -r .monitor)
+        if [[ $1 == screenshot ]]; then
+            grim -o "$monitor" - | wl-copy --type image/png
+        else
+            dir="$(xdg-user-dir PICTURES)/Screenshots"
+            mkdir -p "$dir"
+            file="$dir/Screenshot_$(date '+%Y-%m-%d_%H.%M.%S').png"
+            grim -o "$monitor" "$file"
+            wl-copy --type image/png < "$file"
+            notify-send '截图已保存' "$file"
+        fi
+        ;;
+    ocr)
+        region=$(slurp) || exit 0
+        langs=$(tesseract --list-langs | sed '1d' | grep -Ex 'eng|chi_sim' | paste -sd+)
+        grim -g "$region" - | tesseract stdin stdout -l "${langs:-eng}" | wl-copy
+        ;;
+    color)
+        exec hyprpicker -a
+        ;;
+    record-region|record-screen|record-audio)
+        if pgrep -u "$UID" -x wf-recorder >/dev/null; then
+            pkill -INT -u "$UID" -x wf-recorder
+            exit
+        fi
+        options=()
+        if [[ $1 == record-region ]]; then
+            region=$(slurp) || exit 0
+            options+=(-g "$region")
+        else
+            monitor=$(hyprctl activeworkspace -j | jq -r .monitor)
+            options+=(-o "$monitor")
+            [[ $1 != record-audio ]] || options+=(--audio)
+        fi
+        dir="$(xdg-user-dir VIDEOS)/Recordings"
+        mkdir -p "$dir"
+        exec wf-recorder "${options[@]}" -f "$dir/Recording_$(date '+%Y-%m-%d_%H.%M.%S').mp4"
+        ;;
+    player)
+        exec playerctl "${2:?Missing playback action}"
+        ;;
+    restart-panel)
+        ags quit || true
+        cd "$COFFEE_HOME/home-manager/ags"
+        exec ags run .
+        ;;
+    wallpaper|random-wallpaper)
+        files() {
+            find "$(xdg-user-dir PICTURES)" "$COFFEE_HOME/assets" -type f \
+                \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print
+        }
+        if [[ $1 == wallpaper ]]; then
+            image=$(files | coffee-menu --dmenu --prompt '壁纸  ') || exit 0
+        else
+            image=$(files | shuf -n 1)
+        fi
+        [[ -f "$image" ]] && exec swww img --transition-type none "$image"
+        ;;
+    zoom)
+        current=$(hyprctl getoption -j cursor:zoom_factor | jq -r .float)
+        direction=$2
+        step=$3
+        factor=$(awk -v current="$current" -v direction="$direction" -v step="$step" 'BEGIN {
+            value = current + (direction == "increase" ? step : -step)
+            if (value < 1) value = 1
+            if (value > 3) value = 3
+            print value
+        }')
+        hyprctl keyword cursor:zoom_factor "$factor"
+        ;;
+    *)
+        exit 2
+        ;;
+esac

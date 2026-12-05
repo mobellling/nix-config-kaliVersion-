@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( EUID == 0 )); then
+    printf '%s\n' '请用安装此桌面的普通 Kali 账号登录。' >&2
+    exit 1
+fi
+
+if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+    export XDG_RUNTIME_DIR="/run/user/$EUID"
+fi
+if [[ ! -d $XDG_RUNTIME_DIR || ! -O $XDG_RUNTIME_DIR || ! -w $XDG_RUNTIME_DIR ]]; then
+    printf '%s\n' '找不到当前账户可用的运行目录。请从本机登录提示进入该账户。' >&2
+    exit 1
+fi
+
+export COFFEE_HOME
+COFFEE_HOME=$(cd -- "$(dirname -- "$(realpath -- "$0")")/.." && pwd)
+nix_store=${NIX_STORE_DIR:-/nix/store}
+shopt -s nullglob
+
+add_nix_binary() {
+    local pattern=$1 command=$2 directory
+    if command -v "$command" >/dev/null 2>&1; then return; fi
+    for directory in "$nix_store"/$pattern; do
+        if [[ -x $directory/bin/$command ]]; then
+            PATH="$directory/bin:$PATH"
+            return
+        fi
+    done
+}
+
+runtime=${COFFEE_RUNTIME:-$COFFEE_HOME/runtime}
+export PATH="$COFFEE_HOME/bin:$runtime/bin:$PATH"
+add_nix_binary '*-eza-0.*' eza
+add_nix_binary '*-fuzzel-1.*' fuzzel
+add_nix_binary '*-kitty-0.*' kitty
+export PATH
+export FONTCONFIG_FILE="$COFFEE_HOME/config/fontconfig.conf"
+export XDG_DATA_DIRS="$runtime/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+compositor=${COFFEE_HYPRLAND:-}
+if [[ -z $compositor ]]; then
+    hyprland_packages=("$nix_store"/*-hyprland-0.54.*/bin/Hyprland)
+    if ((${#hyprland_packages[@]})); then compositor=${hyprland_packages[0]}; fi
+fi
+if [[ -z $compositor ]]; then compositor=$(command -v Hyprland || true); fi
+if [[ ! -x $compositor ]]; then
+    printf '%s\n' '需要 Hyprland 0.54。' >&2
+    exit 1
+fi
+export PATH="$(dirname -- "$compositor"):$PATH"
+
+launch_mode=${1:---native}
+case $launch_mode in
+    --check)
+        ;;
+    --native)
+        if [[ ! -t 0 || $(tty) != /dev/tty[0-9]* ]]; then
+            printf '%s\n' '请在本机虚拟终端中登录后启动原生会话。' >&2
+            exit 1
+        fi
+        ;;
+    --lightdm)
+        if [[ ${XDG_SESSION_TYPE:-} != wayland || ${XDG_SEAT:-} != seat0 ]]; then
+            printf '%s\n' '请在 LightDM 登录界面选择 Coffee Roadtrip (Hyprland)。' >&2
+            exit 1
+        fi
+        ;;
+    *) printf '用法：%s [--native|--lightdm|--check]\n' "$0" >&2; exit 2 ;;
+esac
+
+if [[ $launch_mode == --check ]]; then
+    exec "$compositor" --verify-config -c "$COFFEE_HOME/config/hyprland.conf"
+fi
+
+for command in ags swww swww-daemon kitty fletchling fuzzel eza dbus-run-session; do
+    if ! command -v "$command" >/dev/null 2>&1; then
+        printf '缺少 %s，请先安装本项目的 Nix 运行环境。\n' "$command" >&2
+        exit 1
+    fi
+done
+unset DISPLAY WAYLAND_DISPLAY
+starter="$(dirname -- "$compositor")/start-hyprland"
+nvidia_helper="$COFFEE_HOME/bin/coffee-kali-nvidia"
+nvidia_device=$(
+    if [[ -x $nvidia_helper ]]; then "$nvidia_helper" --device || true; fi
+)
+if [[ -x $starter ]]; then
+    session=("$starter")
+    if [[ -n $nvidia_device ]]; then session+=(--no-nixgl); fi
+    session+=(-- -c "$COFFEE_HOME/config/hyprland.conf")
+else
+    session=("$compositor" -c "$COFFEE_HOME/config/hyprland.conf")
+fi
+
+if [[ -n $nvidia_device ]]; then
+    session=("$nvidia_helper" "$nvidia_device" "${session[@]}")
+fi
+
+export XDG_CURRENT_DESKTOP=Hyprland
+export XDG_SESSION_DESKTOP=Hyprland
+export XDG_SESSION_TYPE=wayland
+state_directory=${XDG_STATE_HOME:-"$HOME/.local/state"}/coffee-roadtrip
+mkdir -p -- "$state_directory"
+umask 077
+if [[ $launch_mode == --native || -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+    session=(dbus-run-session -- "${session[@]}")
+fi
+"${session[@]}" 2>&1 | tee "$state_directory/session.log"
